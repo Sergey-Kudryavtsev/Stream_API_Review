@@ -68,7 +68,7 @@ public class Main {
 
 //        3. Получите список продуктов из категории "Toys" и примените скидку 10% и получите сумму всех
 //продуктов.
-        List<Product> toysDiscount = customers.stream()
+        Map.Entry<List<Product>, BigDecimal> toysDiscount = customers.stream()
                 .flatMap(customer -> customer.getOrders().stream())
                 .flatMap(order -> order.getProducts().stream())
                 .filter(product -> product.getCategory().equals("Toys"))
@@ -77,15 +77,15 @@ public class Main {
                         product.getId(),
                         product.getName(),
                         product.getCategory(),
-                        product.getPrice().multiply(new BigDecimal("0.9"))
-                ))
-                .toList();
-        BigDecimal bigDecimal = toysDiscount.stream()
-                .map(Product::getPrice)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                        product.getPrice().multiply(new BigDecimal("0.9"))))
+                .collect(Collectors.teeing(
+                        Collectors.toList(),
+                        Collectors.reducing(BigDecimal.ZERO, Product::getPrice, BigDecimal::add),
+                        (list, sum) -> Map.entry(list, sum)
+                ));
         System.out.println("Продукты из категории Toys со скидкой 10% и общей суммой: ");
-        toysDiscount.forEach(System.out::println);
-        System.out.println("Общая сумма: " + bigDecimal);
+        toysDiscount.getKey().forEach(System.out::println);
+        System.out.println("Общая сумма: " + toysDiscount.getValue());
 
 
 //    4. Получите список продуктов, заказанных клиентом второго уровня между 01-фев-2025 и 01-апр-2025.
@@ -150,26 +150,17 @@ public class Main {
 
 //     9. Рассчитайте средний платеж по заказам, сделанным 14-марта-2025.
 
-        List<BigDecimal> total14March = customers.stream()
+        double average14Mar = customers.stream()
                 .filter(Objects::nonNull)
                 .flatMap(customer -> customer.getOrders().stream())
                 .filter(order -> order.getOrderDate().equals(LocalDate.of(2025, 3, 14)))
-                .map(order -> {
-                    List<Product> products = (List<Product>) order.getProducts();
-                    if (products != null && !products.isEmpty()) {
-                        return products.stream()
-                                .map(Product::getPrice)
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    }
-                    return BigDecimal.ZERO;
-                })
-                .collect(Collectors.toList());
-
-        double average14Mar = total14March.stream()
-                .mapToDouble(BigDecimal::doubleValue)
+                .mapToDouble(order -> order.getProducts().stream()
+                        .mapToDouble(product -> product.getPrice().doubleValue())
+                        .sum())
                 .average()
                 .orElse(0.0);
-        System.out.println("Средний платеж по заказам 14.03.2021: " + average14Mar);
+
+        System.out.println("Средний платеж по заказам 14.03.2025: " + average14Mar);
 
 //    10. Получите набор статистических данных (сумма, среднее, максимум, минимум, количество) для всех
 //  продуктов категории "Книги"
@@ -229,7 +220,7 @@ public class Main {
                                 .doubleValue()
                 ));
         System.out.println("Общая сумма: ");
-        totalSumOrder.forEach((order,total) -> System.out.println("Order ID: " + order.getId() + "-" + total));
+        totalSumOrder.forEach((order, total) -> System.out.println("Order ID: " + order.getId() + "-" + total));
 
 //    14. Получите Map<String, List<String>> → key - категория, value - список названий товаров в категории
         Map<String, List<String>> listNameCategory = customers.stream()
@@ -238,7 +229,7 @@ public class Main {
                 .distinct()
                 .collect(Collectors.groupingBy(
                         Product::getCategory,
-                        Collectors.mapping(Product::getName,Collectors.toList())
+                        Collectors.mapping(Product::getName, Collectors.toList())
                 ));
         System.out.println("Список названий товаров: ");
         listNameCategory.forEach((category, names) -> System.out.println(category + "-" + names));
@@ -251,7 +242,7 @@ public class Main {
                 .collect(Collectors.groupingBy(
                         Product::getCategory,
                         Collectors.collectingAndThen(
-                                 Collectors.maxBy(Comparator.comparing(Product::getPrice)),
+                                Collectors.maxBy(Comparator.comparing(Product::getPrice)),
                                 opt -> opt.orElse(null)
                         )
                 ));
